@@ -11,6 +11,7 @@
 /storage/*.key
 /storage/pail
 /vendor
+/storage/credentials/
 .env
 .env.backup
 .env.production

@@ -78,3 +78,32 @@ php artisan test
 composer lint:check
 composer types:check
 ```
+
+## Notifications
+
+Laravel database notifications are the persistent source of truth. `NotificationService` writes a native database notification immediately and then dispatches `SendPushNotification` to the configured queue. FCM is only an attention/delivery mechanism; a push failure never removes notification history.
+
+Authenticated endpoints:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/notifications?page=1&per_page=20` | Paginated history |
+| GET | `/api/v1/notifications/unread-count` | Authoritative badge count |
+| PATCH | `/api/v1/notifications/{id}/read` | Mark an owned notification read |
+| POST | `/api/v1/notifications/read-all` | Mark the current user's notifications read |
+| POST | `/api/v1/device-tokens` | Idempotently register/reassign an FCM token |
+| DELETE | `/api/v1/device-tokens` | Remove the current user's supplied token |
+
+Device tokens are globally unique. Registering an existing token transfers it to the authenticated user, which prevents pushes going to a previous account on a shared device. Tokens are never returned by these APIs. FCM `UNREGISTERED`, `NOT_FOUND`, and token-specific `INVALID_ARGUMENT` responses remove the affected token; temporary provider/network failures are retried by the queue job.
+
+Configure FCM HTTP v1 with a service account file outside source control:
+
+```env
+FIREBASE_PROJECT_ID=your-firebase-project-id
+GOOGLE_APPLICATION_CREDENTIALS=/absolute/secure/path/service-account.json
+QUEUE_CONNECTION=database
+```
+
+Run `php artisan migrate`, then keep a production queue worker running, for example `php artisan queue:work --tries=3`. The starter uses Google's maintained `google/auth` library to mint short-lived OAuth access tokens; legacy FCM server keys are not supported. Create reusable notifications through `App\Services\Notifications\NotificationService`; keep payload data limited to notification IDs, categories, and safe navigation/resource hints.
+
+Automated tests fake the push boundary and never contact Firebase. For a manual test, configure credentials, migrate, start a queue worker, register a real device through Flutter, and invoke `NotificationService::send(...)` from Tinker or application code. No public test-push endpoint is included.

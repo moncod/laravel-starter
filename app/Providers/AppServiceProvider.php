@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Services\Auth\IdentityTokenVerifier;
 use App\Services\Auth\JwtIdentityTokenVerifier;
+use App\Services\Notifications\FirebasePushNotificationService;
+use App\Services\Notifications\PushNotificationService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -23,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(IdentityTokenVerifier::class, JwtIdentityTokenVerifier::class);
+        $this->app->bind(PushNotificationService::class, FirebasePushNotificationService::class);
     }
 
     /**
