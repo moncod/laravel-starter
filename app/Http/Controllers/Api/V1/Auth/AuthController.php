@@ -4,15 +4,21 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\SocialLoginRequest;
 use App\Http\Resources\UserResource;
+use App\Models\User;
 use App\Services\Auth\AuthenticationService;
+use App\Services\Auth\SocialAuthenticationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly AuthenticationService $authenticationService) {}
+    public function __construct(
+        private readonly AuthenticationService $authenticationService,
+        private readonly SocialAuthenticationService $socialAuthenticationService,
+    ) {}
 
     /**
      * Authenticate a user and issue a Sanctum bearer token.
@@ -30,11 +36,42 @@ class AuthController extends Controller
             ]);
         }
 
+        return $this->authenticatedResponse($user);
+    }
+
+    public function google(SocialLoginRequest $request): JsonResponse
+    {
+        return $this->socialLogin('google', $request);
+    }
+
+    public function apple(SocialLoginRequest $request): JsonResponse
+    {
+        return $this->socialLogin('apple', $request);
+    }
+
+    private function socialLogin(string $provider, SocialLoginRequest $request): JsonResponse
+    {
+        try {
+            $user = $this->socialAuthenticationService->authenticate(
+                $provider,
+                $request->string('id_token')->toString(),
+                $request->string('nonce')->toString() ?: null,
+                $request->string('name')->toString() ?: null,
+            );
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['id_token' => [$exception->getMessage()]]);
+        }
+
+        return $this->authenticatedResponse($user, ucfirst($provider).' login successful.');
+    }
+
+    private function authenticatedResponse(User $user, string $message = 'Login successful.'): JsonResponse
+    {
         $token = $user->createToken('flutter-app')->plainTextToken;
 
         return response()->json([
             'success' => true,
-            'message' => 'Login successful.',
+            'message' => $message,
             'data' => [
                 'user' => (new UserResource($user))->resolve(),
                 'token' => $token,
