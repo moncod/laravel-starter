@@ -25,6 +25,8 @@ The versioned API base URL is `/api/v1`. Add future APIs in their own route grou
 | Method | Endpoint | Authentication |
 | --- | --- | --- |
 | POST | `/api/v1/auth/login` | No |
+| POST | `/api/v1/auth/forgot-password` | No |
+| POST | `/api/v1/auth/reset-password` | No |
 | POST | `/api/v1/auth/logout` | Bearer token |
 | GET | `/api/v1/auth/me` | Bearer token |
 
@@ -35,6 +37,23 @@ Authorization: Bearer {token}
 ```
 
 Responses use a stable JSON envelope. Successful responses include `success`, `message`, and `data`; errors include `success`, `message`, and `errors`. Validation failures return HTTP 422 and field-level errors. Unauthenticated requests return HTTP 401.
+
+### Password reset
+
+The password-reset flow uses Laravel's native broker and the existing
+`password_reset_tokens` table. Set `PASSWORD_RESET_URL` to the Flutter deep-link
+or web destination. Laravel adds URL-encoded `token` and `email` query values.
+
+```env
+MAIL_MAILER=log
+PASSWORD_RESET_URL=flutterstarter://app/reset-password
+```
+
+Submit `email` to the forgot-password endpoint. Then submit `token`, `email`,
+`password`, and `password_confirmation` to the reset-password endpoint. A
+successful reset revokes all existing Sanctum tokens and requires a fresh
+login. Use a real SMTP-compatible mailer to test delivery. Reset links are
+short-lived bearer credentials and must not be logged or persisted.
 
 ## Development
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\ResetPasswordRequest;
 use App\Http\Requests\Auth\SocialLoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
@@ -61,6 +62,27 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => self::PASSWORD_RESET_RESPONSE,
+            'data' => null,
+        ]);
+    }
+
+    public function resetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        $wasReset = $this->authenticationService->resetPassword(
+            $request->safe()->only(['email', 'password', 'password_confirmation', 'token']),
+        );
+
+        if (! $wasReset) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This password reset link is invalid or has expired.',
+                'errors' => (object) [],
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password reset successfully.',
             'data' => null,
         ]);
     }

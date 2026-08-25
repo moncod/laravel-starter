@@ -3,8 +3,10 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 
 class AuthenticationService
 {
@@ -31,5 +33,24 @@ class AuthenticationService
     public function sendPasswordResetLink(string $email): void
     {
         Password::sendResetLink(['email' => $email]);
+    }
+
+    /** @param array<string, string> $credentials */
+    public function resetPassword(array $credentials): bool
+    {
+        $status = Password::reset(
+            $credentials,
+            function (User $user, string $password): void {
+                $user->forceFill([
+                    'password' => $password,
+                    'remember_token' => Str::random(60),
+                ])->save();
+
+                $user->tokens()->delete();
+                event(new PasswordReset($user));
+            },
+        );
+
+        return $status === Password::PasswordReset;
     }
 }
