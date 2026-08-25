@@ -4,6 +4,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
 
 class AuthenticationService
 {
@@ -19,5 +20,16 @@ class AuthenticationService
         }
 
         return $user;
+    }
+
+    /**
+     * Ask Laravel's password broker to create a token and notify the user.
+     *
+     * The broker intentionally treats an unknown email as a normal outcome;
+     * callers must not reveal account existence.
+     */
+    public function sendPasswordResetLink(string $email): void
+    {
+        Password::sendResetLink(['email' => $email]);
     }
 }

@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Services\Auth\IdentityTokenVerifier;
 use App\Services\Auth\JwtIdentityTokenVerifier;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\CanResetPassword;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +34,19 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)
             ->by(strtolower((string) $request->input('email')).'|'.$request->ip()));
+
+        RateLimiter::for('password-reset', fn (Request $request) => Limit::perMinute(5)
+            ->by(strtolower((string) $request->input('email')).'|'.$request->ip()));
+
+        ResetPassword::createUrlUsing(function (CanResetPassword $user, string $token): string {
+            $baseUrl = rtrim((string) config('auth.password_reset_url'), '?&');
+            $separator = str_contains($baseUrl, '?') ? '&' : '?';
+
+            return $baseUrl.$separator.http_build_query([
+                'token' => $token,
+                'email' => $user->getEmailForPasswordReset(),
+            ]);
+        });
     }
 
     /**

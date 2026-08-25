@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\SocialLoginRequest;
 use App\Http\Resources\UserResource;
@@ -15,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    private const PASSWORD_RESET_RESPONSE = 'If an account exists for that email, a password reset link has been sent.';
+
     public function __construct(
         private readonly AuthenticationService $authenticationService,
         private readonly SocialAuthenticationService $socialAuthenticationService,
@@ -37,6 +40,29 @@ class AuthController extends Controller
         }
 
         return $this->authenticatedResponse($user);
+    }
+
+    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        try {
+            $this->authenticationService->sendPasswordResetLink(
+                $request->string('email')->toString(),
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Unable to process the password reset request.',
+                'errors' => (object) [],
+            ], 500);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => self::PASSWORD_RESET_RESPONSE,
+            'data' => null,
+        ]);
     }
 
     public function google(SocialLoginRequest $request): JsonResponse

@@ -4,6 +4,8 @@ use App\Models\User;
 
 return [
 
+    'password_reset_url' => env('PASSWORD_RESET_URL', env('APP_URL', 'http://localhost').'/reset-password'),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Defaults
