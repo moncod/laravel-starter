@@ -10,6 +10,7 @@ use App\Http\Requests\Auth\SocialLoginRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\Auth\AuthenticationService;
+use App\Services\Auth\ForgotPasswordRateLimiter;
 use App\Services\Auth\SocialAuthenticationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,7 @@ class AuthController extends Controller
     public function __construct(
         private readonly AuthenticationService $authenticationService,
         private readonly SocialAuthenticationService $socialAuthenticationService,
+        private readonly ForgotPasswordRateLimiter $forgotPasswordRateLimiter,
     ) {}
 
     /**
@@ -45,6 +47,19 @@ class AuthController extends Controller
 
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
+        $retryAfter = $this->forgotPasswordRateLimiter->hit(
+            $request->string('email')->toString(),
+            $request->ip(),
+        );
+
+        if ($retryAfter !== null) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Too many password reset requests. Please try again later.',
+                'errors' => (object) [],
+            ], 429, ['Retry-After' => (string) $retryAfter]);
+        }
+
         try {
             $this->authenticationService->sendPasswordResetLink(
                 $request->string('email')->toString(),
