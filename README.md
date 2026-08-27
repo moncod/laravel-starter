@@ -106,4 +106,10 @@ QUEUE_CONNECTION=database
 
 Run `php artisan migrate`, then keep a production queue worker running, for example `php artisan queue:work --tries=3`. The starter uses Google's maintained `google/auth` library to mint short-lived OAuth access tokens; legacy FCM server keys are not supported. Create reusable notifications through `App\Services\Notifications\NotificationService`; keep payload data limited to notification IDs, categories, and safe navigation/resource hints.
 
+The service account configured by `GOOGLE_APPLICATION_CREDENTIALS` must either
+belong to `FIREBASE_PROJECT_ID` or be granted a role containing
+`cloudmessaging.messages.create` on that target project. After correcting IAM
+or credentials, restart the queue worker and retry failed jobs with
+`php artisan queue:retry all`.
+
 Automated tests fake the push boundary and never contact Firebase. For a manual test, configure credentials, migrate, start a queue worker, register a real device through Flutter, and invoke `NotificationService::send(...)` from Tinker or application code. No public test-push endpoint is included.

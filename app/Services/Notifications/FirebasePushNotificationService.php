@@ -7,6 +7,7 @@ use Google\Auth\Credentials\ServiceAccountCredentials;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class FirebasePushNotificationService implements PushNotificationService
@@ -40,7 +41,16 @@ class FirebasePushNotificationService implements PushNotificationService
             return PushDeliveryResult::InvalidToken;
         }
 
-        throw new RuntimeException('FCM delivery failed with status '.$response->status().'.');
+        $errorStatus = $response->json('error.status');
+        $errorCode = $this->fcmErrorCode($response);
+        Log::warning('FCM request failed.', [
+            'http_status' => $response->status(),
+            'error_status' => is_string($errorStatus) ? $errorStatus : null,
+            'error_code' => $errorCode,
+        ]);
+
+        $safeStatus = is_string($errorStatus) ? ', '.$errorStatus : '';
+        throw new RuntimeException("FCM delivery failed (HTTP {$response->status()}{$safeStatus}).");
     }
 
     private function accessToken(): string
@@ -68,17 +78,24 @@ class FirebasePushNotificationService implements PushNotificationService
         }
 
         $status = $response->json('error.status');
-        $errorCode = null;
+        $errorCode = $this->fcmErrorCode($response);
+
+        return $status === 'NOT_FOUND' || in_array($errorCode, ['UNREGISTERED', 'INVALID_ARGUMENT'], true);
+    }
+
+    private function fcmErrorCode(Response $response): ?string
+    {
         $details = $response->json('error.details');
         if (is_array($details)) {
             foreach ($details as $detail) {
                 if (is_array($detail) && ($detail['@type'] ?? null) === 'type.googleapis.com/google.firebase.fcm.v1.FcmError') {
                     $errorCode = $detail['errorCode'] ?? null;
-                    break;
+
+                    return is_string($errorCode) ? $errorCode : null;
                 }
             }
         }
 
-        return $status === 'NOT_FOUND' || in_array($errorCode, ['UNREGISTERED', 'INVALID_ARGUMENT'], true);
+        return null;
     }
 }

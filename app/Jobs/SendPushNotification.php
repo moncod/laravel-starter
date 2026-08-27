@@ -29,13 +29,23 @@ class SendPushNotification implements ShouldQueue
 
     public function handle(PushNotificationService $pushService): void
     {
-        DeviceToken::query()->where('user_id', $this->userId)->each(
-            function (DeviceToken $deviceToken) use ($pushService): void {
-                if ($pushService->send($deviceToken, $this->title, $this->body, $this->data) === PushDeliveryResult::InvalidToken) {
-                    $deviceToken->delete();
-                }
-            },
-        );
+        $deviceTokens = DeviceToken::query()->where('user_id', $this->userId)->get();
+
+        // A login notification can be queued just before Flutter registers its
+        // first FCM token. Retry briefly instead of silently dropping it.
+        if ($deviceTokens->isEmpty()) {
+            if ($this->attempts() < $this->tries) {
+                $this->release(10);
+            }
+
+            return;
+        }
+
+        $deviceTokens->each(function (DeviceToken $deviceToken) use ($pushService): void {
+            if ($pushService->send($deviceToken, $this->title, $this->body, $this->data) === PushDeliveryResult::InvalidToken) {
+                $deviceToken->delete();
+            }
+        });
     }
 
     public function failed(Throwable $exception): void

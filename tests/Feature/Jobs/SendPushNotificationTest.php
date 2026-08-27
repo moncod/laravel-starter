@@ -43,3 +43,21 @@ test('push job sends to each current user device without exposing tokens', funct
     expect($service->calls)->toBe(2)
         ->and(DeviceToken::query()->count())->toBe(2);
 });
+
+test('push job retries when login finishes before the first device token registration', function () {
+    $user = User::factory()->create();
+    $service = new class implements PushNotificationService
+    {
+        public function send(DeviceToken $deviceToken, string $title, string $body, array $data): PushDeliveryResult
+        {
+            throw new RuntimeException('A push must not be attempted without a device token.');
+        }
+    };
+    $job = (new SendPushNotification($user->id, 'New Login', 'Login detected.', [
+        'type' => 'new_login',
+    ]))->withFakeQueueInteractions();
+
+    $job->handle($service);
+
+    $job->assertReleased(10);
+});
