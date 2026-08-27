@@ -3,6 +3,7 @@
 namespace App\Services\Auth;
 
 use App\Models\User;
+use App\Services\Notifications\SecurityNotificationService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
@@ -10,6 +11,8 @@ use Illuminate\Support\Str;
 
 class AuthenticationService
 {
+    public function __construct(private readonly SecurityNotificationService $securityNotificationService) {}
+
     /**
      * Retrieve a user when the supplied credentials are valid.
      */
@@ -48,6 +51,7 @@ class AuthenticationService
 
                 $user->tokens()->delete();
                 event(new PasswordReset($user));
+                $this->securityNotificationService->passwordChanged($user);
             },
         );
 

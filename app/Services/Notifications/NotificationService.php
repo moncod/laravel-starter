@@ -12,14 +12,18 @@ class NotificationService
     /** @param array<string, scalar|null> $data */
     public function send(User $user, string $category, string $title, string $body, array $data = []): string
     {
-        $notification = new AppNotification($category, $title, $body, $data);
+        return $this->sendNotification($user, new AppNotification($category, $title, $body, $data));
+    }
+
+    public function sendNotification(User $user, AppNotification $notification): string
+    {
         $notification->id = (string) Str::uuid();
         $user->notifyNow($notification);
 
-        SendPushNotification::dispatch($user->getKey(), $title, $body, [
+        SendPushNotification::dispatch($user->getKey(), $notification->title, $notification->body, [
             'notification_id' => $notification->id,
-            'type' => $category,
-            ...$data,
+            'type' => $notification->category,
+            ...$notification->data,
         ]);
 
         return $notification->id;

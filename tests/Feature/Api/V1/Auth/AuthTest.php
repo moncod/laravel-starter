@@ -1,9 +1,14 @@
 <?php
 
+use App\Jobs\SendPushNotification;
 use App\Models\User;
+use App\Services\Notifications\NotificationService;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
 
 test('a user can log in and receive a Sanctum token', function () {
+    Queue::fake();
     $user = User::factory()->create([
         'name' => 'John Doe',
         'email' => 'john@example.com',
@@ -30,6 +35,12 @@ test('a user can log in and receive a Sanctum token', function () {
         ->assertJsonMissingPath('data.user.password');
 
     expect($response->json('data.token'))->toBeString()->not->toBeEmpty();
+    $notification = $user->notifications()->sole();
+    expect($notification->data['type'])->toBe('new_login')
+        ->and($notification->data['data']['event'])->toBe('new_login')
+        ->and($notification->data['data'])->not->toHaveKeys(['token', 'password']);
+    Queue::assertPushed(SendPushNotification::class, fn (SendPushNotification $job): bool => $job->userId === $user->id
+        && $job->data['type'] === 'new_login');
 });
 
 test('login rejects invalid credentials with the validation contract', function () {
@@ -46,6 +57,10 @@ test('login rejects invalid credentials with the validation contract', function 
         ->assertJsonPath('success', false)
         ->assertJsonPath('message', 'The given data was invalid.')
         ->assertJsonPath('errors.email.0', 'The provided credentials are incorrect.');
+
+    expect(
+        User::query()->where('email', 'john@example.com')->firstOrFail()->notifications()->count()
+    )->toBe(0);
 });
 
 test('login requires an email address', function () {
@@ -54,6 +69,36 @@ test('login requires an email address', function () {
         ->assertJsonPath('success', false)
         ->assertJsonPath('message', 'The given data was invalid.')
         ->assertJsonStructure(['errors' => ['email']]);
+
+    expect(DatabaseNotification::query()->count())->toBe(0);
+});
+
+test('new login notification failure does not fail a successful login', function () {
+    $notificationService = Mockery::mock(NotificationService::class);
+    $notificationService->shouldReceive('sendNotification')->once()->andThrow(new RuntimeException('provider unavailable'));
+    app()->instance(NotificationService::class, $notificationService);
+    $user = User::factory()->create(['email' => 'safe@example.com', 'password' => 'password']);
+
+    $this->postJson('/api/v1/auth/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertOk()->assertJsonPath('message', 'Login successful.');
+
+    expect($user->tokens()->count())->toBe(1);
+});
+
+test('new login notification belongs only to the authenticated user', function () {
+    Queue::fake();
+    $user = User::factory()->create(['email' => 'owner@example.com', 'password' => 'password']);
+    $other = User::factory()->create();
+
+    $this->postJson('/api/v1/auth/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertOk();
+
+    expect($user->notifications()->count())->toBe(1)
+        ->and($other->notifications()->count())->toBe(0);
 });
 
 test('login requires a password', function () {

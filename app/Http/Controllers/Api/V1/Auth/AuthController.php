@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Auth\AuthenticationService;
 use App\Services\Auth\ForgotPasswordRateLimiter;
 use App\Services\Auth\SocialAuthenticationService;
+use App\Services\Notifications\SecurityNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -24,6 +25,7 @@ class AuthController extends Controller
         private readonly AuthenticationService $authenticationService,
         private readonly SocialAuthenticationService $socialAuthenticationService,
         private readonly ForgotPasswordRateLimiter $forgotPasswordRateLimiter,
+        private readonly SecurityNotificationService $securityNotificationService,
     ) {}
 
     /**
@@ -131,6 +133,7 @@ class AuthController extends Controller
     private function authenticatedResponse(User $user, string $message = 'Login successful.'): JsonResponse
     {
         $token = $user->createToken('flutter-app')->plainTextToken;
+        $this->securityNotificationService->newLogin($user);
 
         return response()->json([
             'success' => true,
