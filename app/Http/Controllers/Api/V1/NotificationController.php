@@ -12,7 +12,10 @@ class NotificationController extends Controller
     public function index(Request $request): JsonResponse
     {
         $perPage = min(max($request->integer('per_page', 20), 1), 100);
-        $notifications = $request->user()->notifications()->paginate($perPage);
+        $notifications = $request->user()->notifications()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
 
         return response()->json([
             'success' => true,

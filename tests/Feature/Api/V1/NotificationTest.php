@@ -35,6 +35,41 @@ test('authenticated user lists only their paginated notifications', function () 
         ->assertJsonPath('meta.total', 1);
 });
 
+test('notification pagination is newest first, supports later pages, and caps page size', function () {
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    $baseTime = now()->subHour();
+
+    foreach (range(1, 25) as $index) {
+        $id = notifyUser($user, "Notice {$index}");
+        $user->notifications()->whereKey($id)->update([
+            'created_at' => $baseTime->addMinutes($index),
+        ]);
+    }
+    notifyUser($other, 'Foreign notice');
+
+    $this->getJson('/api/v1/notifications?page=1&per_page=10', notificationHeaders($user))
+        ->assertOk()
+        ->assertJsonCount(10, 'data')
+        ->assertJsonPath('data.0.title', 'Notice 25')
+        ->assertJsonPath('data.9.title', 'Notice 16')
+        ->assertJsonPath('meta.current_page', 1)
+        ->assertJsonPath('meta.last_page', 3)
+        ->assertJsonPath('meta.per_page', 10)
+        ->assertJsonPath('meta.total', 25)
+        ->assertJsonMissing(['title' => 'Foreign notice']);
+
+    $this->getJson('/api/v1/notifications?page=2&per_page=10', notificationHeaders($user))
+        ->assertOk()
+        ->assertJsonCount(10, 'data')
+        ->assertJsonPath('data.0.title', 'Notice 15')
+        ->assertJsonPath('meta.current_page', 2);
+
+    $this->getJson('/api/v1/notifications?per_page=500', notificationHeaders($user))
+        ->assertOk()
+        ->assertJsonPath('meta.per_page', 100);
+});
+
 test('unread count and read operations are scoped to the authenticated user', function () {
     $user = User::factory()->create();
     $other = User::factory()->create();
